@@ -72,11 +72,13 @@ export class WhatsappService {
 
   // Handle incoming WhatsApp messages
   async handleIncomingMessage(body: any) {
+    console.log('New WhatsApp request @', new Date());
     try {
       const entry = body.entry?.[0];
       const changes = entry?.changes?.[0];
       const value = changes?.value;
       const message = value?.messages?.[0];
+      console.log('New WhatsApp message', message, ' @', new Date());
       if (!message) {
         return;
       }
@@ -117,7 +119,6 @@ export class WhatsappService {
       let text = (message.text?.body as string) || '';
       text = text.trim().toLowerCase();
 
-      console.log('New WhatsApp message');
       console.log('From:', from);
       console.log('Message:', text);
 
