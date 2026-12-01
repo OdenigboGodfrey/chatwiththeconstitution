@@ -58,45 +58,56 @@ export async function initializeKnowledgeBase() {
       ragFileTitles = process.env.RAG_SOURCE_FILES?.split(',');
 
     for (let index = 0; index < ragFileTitles.length; index++) {
-      // check if files exists first
-      const element = ragFileTitles[index];
-      const filePath = path.join(process.cwd(), 'static/documents', element);
-      console.log('Reading and chunking source document...', filePath);
-      if (!fs.existsSync(filePath)) {
-        console.log('File path does not exist', filePath);
+      try {
+        // check if files exists first
+        const element = ragFileTitles[index];
+        const filePath = path.join(process.cwd(), 'static/documents', element);
+        console.log('Reading and chunking source document...', filePath);
+        if (!fs.existsSync(filePath)) {
+          console.log('File path does not exist', filePath);
+          continue;
+        }
+        console.log('1');
+
+        let sourceText = '';
+
+        // Check if the file is a PDF
+        if (element.endsWith('.pdf')) {
+          console.log('2');
+          const dataBuffer = fs.readFileSync(filePath); // Read as raw binary buffer, NOT 'utf-8'
+          const parser = new PDFParse({ data: dataBuffer });
+          const pdfData = await parser.getText();
+          await parser.destroy();
+
+          sourceText = pdfData.text;
+        } else {
+          console.log('3');
+          // Fallback for standard text/markdown files
+          sourceText = fs.readFileSync(filePath, 'utf-8');
+        }
+        console.log('4');
+
+        const embeddingResponse = await handleEmbedding(sourceText);
+        if (!embeddingResponse.status) {
+          console.log('Failed embedding Response', embeddingResponse.message);
+          continue;
+        }
+        console.log('5');
+        const upsertResponse = await insertEmbedding(
+          indexName,
+          embeddingResponse.data,
+          element,
+        );
+        console.log('6');
+        if (!upsertResponse.status) {
+          console.log('Failed upsert Response', embeddingResponse.message);
+          continue;
+        }
+        migratedSuccessfully++;
+      } catch (e) {
+        console.error(e);
         continue;
       }
-
-      let sourceText = '';
-
-      // Check if the file is a PDF
-      if (element.endsWith('.pdf')) {
-        const dataBuffer = fs.readFileSync(filePath); // Read as raw binary buffer, NOT 'utf-8'
-        const parser = new PDFParse({ data: dataBuffer });
-        const pdfData = await parser.getText();
-        await parser.destroy();
-
-        sourceText = pdfData.text;
-      } else {
-        // Fallback for standard text/markdown files
-        sourceText = fs.readFileSync(filePath, 'utf-8');
-      }
-
-      const embeddingResponse = await handleEmbedding(sourceText);
-      if (!embeddingResponse.status) {
-        console.log('Failed embedding Response', embeddingResponse.message);
-        continue;
-      }
-      const upsertResponse = await insertEmbedding(
-        indexName,
-        embeddingResponse.data,
-        element,
-      );
-      if (!upsertResponse.status) {
-        console.log('Failed upsert Response', embeddingResponse.message);
-        continue;
-      }
-      migratedSuccessfully++;
     }
 
     const success = migratedSuccessfully == ragFileTitles.length;

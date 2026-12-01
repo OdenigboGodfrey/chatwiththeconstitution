@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^2.0.48",
+    "@huggingface/transformers": "^4.3.2",
     "@mastra/core": "^1.41.0",
     "@mastra/nestjs": "^0.1.13",
     "@mastra/pg": "^1.12.1",

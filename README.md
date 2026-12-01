@@ -160,15 +160,10 @@ This helps handle:
 Create a `.env` file using the example env from the project:
 
 Note: There's support for both Ollama or an OpenAI Compatible Endpoints.
-To run fully local use:
+To run fully local, you can use the below, but it's not mandatory:
 ```env
 USE_OLLAMA=true
 EMBEDDING_MODEL="all-minilm"
-```
-To run with NIM (OpenAi Compatible)
-```env
-USE_OLLAMA=false
-EMBEDDING_MODEL="nvidia/nv-embedqa-e5-v5"
 ```
 
 ---

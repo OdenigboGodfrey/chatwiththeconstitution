@@ -1,62 +1,85 @@
-import { PgVector } from '@mastra/pg';
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
+/* eslint-disable @typescript-eslint/no-unsafe-call */
+/* eslint-disable @typescript-eslint/no-unsafe-return */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { MDocument } from '@mastra/rag';
 import { EmbeddingModel, embedMany } from 'ai';
 import { createOllama } from 'ollama-ai-provider-v2';
+import { pipeline } from '@huggingface/transformers';
 import { ResponseDTO } from 'src/shared/dtos/response.dto';
 import { RESPONSE_CODE } from 'src/shared/enums/response-code.enum';
 import { EmbeddingProcessResponseDTO } from '../dtos/embedding-process-response.dto';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { pgVector } from 'src/database/pgvector';
+
+// Load the model only once per Node.js process.
+let miniLmPromise: Promise<any> | null = null;
+
+const getMiniLmModel = async () => {
+  if (!miniLmPromise) {
+    miniLmPromise = pipeline(
+      'feature-extraction',
+      'Xenova/all-MiniLM-L6-v2',
+    ).catch((error) => {
+      miniLmPromise = null;
+      throw error;
+    });
+  }
+
+  return miniLmPromise;
+};
+
+const generateMiniLmEmbedding = async (text: string): Promise<number[]> => {
+  const extractor = await getMiniLmModel();
+
+  const output = await extractor(text, {
+    pooling: 'mean',
+    normalize: true,
+  });
+
+  const embedding = output.tolist()[0] as number[];
+
+  if (embedding.length !== 384) {
+    throw new Error(`Expected 384 dimensions, received ${embedding.length}`);
+  }
+
+  return embedding;
+};
 
 export const handleEmbedding = async (
   text: string,
   nimInputType: 'passage' | 'query' = 'passage',
 ): Promise<ResponseDTO<EmbeddingProcessResponseDTO>> => {
   const response = new ResponseDTO<EmbeddingProcessResponseDTO>();
+
   try {
-    let model;
-    if (process.env.USE_OLLAMA === 'false') {
-      const provider = createOpenAICompatible({
-        name: 'nvidia',
-        baseURL: process.env.LLM_HOST!,
-        apiKey: process.env.LLM_API_KEY!,
-        fetch: async (input, init) => {
-          const body = JSON.parse(init!.body as string);
-          body['input_type'] = nimInputType; // let NIM know if you are processing structural knowledge chunks for bulk storage ("passage") or parsing user search prompts for vector matching ("query").
-          return fetch(input, {
-            ...init,
-            body: JSON.stringify(body),
-          });
-        },
-      });
-      model = provider.embeddingModel(process.env.EMBEDDING_MODEL!);
-    } else {
+    void nimInputType;
+
+    const useOllama = process.env.USE_OLLAMA === 'true';
+
+    let model: EmbeddingModel | undefined;
+
+    if (useOllama) {
       const provider = createOllama({
         baseURL: process.env.LLM_HOST!,
       });
+
       model = provider.embedding(process.env.EMBEDDING_MODEL!);
     }
 
-    // clean up text content, remove unnecessary characters which takes up space
+    // Clean up text content
     let cleanedText = text
-      // Replace sequences of dots, underscores, dashes, or ellipsis characters with a space
       .replace(/(\.{2,}|_{2,}|-{2,}|…+)/g, ' ')
-      // Remove any stray punctuation that often appears in forms (like multiple commas, semicolons, colons)
       .replace(/[;:,]{2,}/g, ' ')
-      // Replace multiple spaces or tabs with a single space
       .replace(/\s{2,}/g, ' ')
-      // Remove leading and trailing spaces
       .trim();
 
     cleanedText = cleanedText.replace(/\.{2,}/g, ' ');
 
-    // Split into lines, trim, and remove empty lines
     const lines = cleanedText
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
 
-    // Rejoin into a single string
     cleanedText = lines.join(' ');
 
     const doc = MDocument.fromText(cleanedText);
@@ -74,20 +97,26 @@ export const handleEmbedding = async (
     for (const chunk of initialChunks) {
       if (chunk.text.length > MAX_CHARACTER_LIMIT) {
         let startIndex = 0;
+
         while (startIndex < chunk.text.length) {
           const subText = chunk.text.substring(startIndex, startIndex + 400);
+
           const subDoc = MDocument.fromText(subText);
+
           const subChunk = (
-            await subDoc.chunk({ strategy: 'recursive', maxSize: 400 })
+            await subDoc.chunk({
+              strategy: 'recursive',
+              maxSize: 400,
+            })
           )[0];
 
           if (subChunk) {
             finalChunks.push(subChunk);
           }
-          startIndex += 360; // max size of 400 - overlap of 40
+
+          startIndex += 360;
         }
       } else {
-        // Only push chunks that actually contain meaningful text remaining
         if (chunk.text.trim().length > 0) {
           finalChunks.push(chunk);
         }
@@ -98,19 +127,26 @@ export const handleEmbedding = async (
     const chunkTexts = finalChunks.map((c) => c.text);
     const allEmbeddings: number[][] = [];
 
-    // Process 1-by-1
+    // 3. Generate embeddings one chunk at a time
     for (let i = 0; i < chunkTexts.length; i++) {
       const currentChunkText = chunkTexts[i];
 
       try {
-        const { embeddings } = await embedMany({
-          values: [currentChunkText],
-          model: model as EmbeddingModel,
-        });
+        if (useOllama) {
+          const { embeddings } = await embedMany({
+            values: [currentChunkText],
+            model: model as EmbeddingModel,
+          });
 
-        allEmbeddings.push(...embeddings);
+          allEmbeddings.push(...embeddings);
+        } else {
+          const embedding = await generateMiniLmEmbedding(currentChunkText);
+
+          allEmbeddings.push(embedding);
+        }
       } catch (embeddingError) {
         console.error(`Error embedding chunk index ${i}:`, currentChunkText);
+
         throw embeddingError;
       }
     }
@@ -120,12 +156,14 @@ export const handleEmbedding = async (
       embeddings: allEmbeddings,
       chunks: finalChunks,
     };
+
     response.message = 'Embedding processed successfully';
   } catch (e) {
     console.log(e);
     response.code = RESPONSE_CODE._500;
     response.message = 'Something went wrong, Please try again later';
   }
+
   return response;
 };
 
