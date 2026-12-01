@@ -67,13 +67,11 @@ export async function initializeKnowledgeBase() {
           console.log('File path does not exist', filePath);
           continue;
         }
-        console.log('1');
 
         let sourceText = '';
 
         // Check if the file is a PDF
         if (element.endsWith('.pdf')) {
-          console.log('2');
           const dataBuffer = fs.readFileSync(filePath); // Read as raw binary buffer, NOT 'utf-8'
           const parser = new PDFParse({ data: dataBuffer });
           const pdfData = await parser.getText();
@@ -81,24 +79,20 @@ export async function initializeKnowledgeBase() {
 
           sourceText = pdfData.text;
         } else {
-          console.log('3');
           // Fallback for standard text/markdown files
           sourceText = fs.readFileSync(filePath, 'utf-8');
         }
-        console.log('4');
 
         const embeddingResponse = await handleEmbedding(sourceText);
         if (!embeddingResponse.status) {
           console.log('Failed embedding Response', embeddingResponse.message);
           continue;
         }
-        console.log('5');
         const upsertResponse = await insertEmbedding(
           indexName,
           embeddingResponse.data,
           element,
         );
-        console.log('6');
         if (!upsertResponse.status) {
           console.log('Failed upsert Response', embeddingResponse.message);
           continue;
