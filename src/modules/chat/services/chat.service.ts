@@ -23,10 +23,13 @@ export class ChatService {
         unknown,
         AgentEditorConfig | undefined
       >;
+      let authorizationToken = '';
       if (process.env.USE_OLLAMA == 'true') {
         agent = this.mastraService.getAgent(AGENT_ID.OLLAMA_RAG_AGENT);
+        authorizationToken = process.env.LLM_API_KEY!;
       } else {
-        agent = this.mastraService.getAgent(AGENT_ID.OPENAI_RAG_AGENT);
+        agent = this.mastraService.getAgent(AGENT_ID.CLOUDFLARE_RAG_AGENT);
+        authorizationToken = process.env.CLOUDFLARE_API_TOKEN!;
       }
 
       let agentResponse: FullOutput<undefined> | null = null;
@@ -40,7 +43,7 @@ export class ChatService {
                 ? parseInt(process.env.LLM_MAX_OUTPUT_TOKEN)
                 : 400,
               headers: {
-                Authorization: `Bearer ${process.env.LLM_API_KEY}`,
+                Authorization: `Bearer ${authorizationToken}`,
               },
             },
           });

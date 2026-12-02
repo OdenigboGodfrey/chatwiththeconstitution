@@ -25,7 +25,7 @@ export async function handleAgentResponse(
     if (process.env.USE_OLLAMA == 'true') {
       agent = mastraService.getAgent(AGENT_ID.OLLAMA_RAG_AGENT);
     } else {
-      agent = mastraService.getAgent(AGENT_ID.OPENAI_RAG_AGENT);
+      agent = mastraService.getAgent(AGENT_ID.CLOUDFLARE_RAG_AGENT);
     }
     let agentResponse: FullOutput<undefined> | null = null;
     // retry till agent generates a response before giving up

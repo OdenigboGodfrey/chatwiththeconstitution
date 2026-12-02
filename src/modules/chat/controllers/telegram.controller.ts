@@ -12,9 +12,7 @@ import { ApiTags } from '@nestjs/swagger';
 @Controller('telegram-channel')
 @ApiTags('telegram-channel')
 export class TelegramController {
-  constructor(private telegram: TelegramService) {
-    console.log('>>> TELEGRAM CONTROLLER INSTANTIATED');
-  }
+  constructor(private telegram: TelegramService) {}
 
   @Post('webhook')
   async webhook(
@@ -32,7 +30,6 @@ export class TelegramController {
 
   @Get()
   getHello() {
-    console.log('>>> TELEGRAM ROUTE HIT');
     return 'Hello World!';
   }
 }

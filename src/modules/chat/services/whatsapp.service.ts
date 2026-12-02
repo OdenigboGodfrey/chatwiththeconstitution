@@ -72,7 +72,6 @@ export class WhatsappService {
 
   // Handle incoming WhatsApp messages
   async handleIncomingMessage(body: any) {
-    console.log('New WhatsApp request @', new Date());
     try {
       const entry = body.entry?.[0];
       const changes = entry?.changes?.[0];

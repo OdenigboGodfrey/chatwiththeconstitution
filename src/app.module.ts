@@ -5,12 +5,6 @@ import { ChatModule } from './modules/chat/chat.module';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-console.log('process.env.DATABASE_HOST', process.env.DATABASE_HOST);
-console.log('process.env.DATABASE_PORT', process.env.DATABASE_PORT);
-console.log('process.env.DATABASE_USER', process.env.DATABASE_USER);
-console.log('process.env.DATABASE_PASSWORD', process.env.DATABASE_PASSWORD);
-console.log('process.env.DATABASE', process.env.DATABASE);
-
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
