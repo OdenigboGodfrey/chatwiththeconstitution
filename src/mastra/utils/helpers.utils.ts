@@ -10,6 +10,7 @@ import { ResponseDTO } from 'src/shared/dtos/response.dto';
 import { RESPONSE_CODE } from 'src/shared/enums/response-code.enum';
 import { EmbeddingProcessResponseDTO } from '../dtos/embedding-process-response.dto';
 import { pgVector } from 'src/database/pgvector';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 // Load the model only once per Node.js process.
 let miniLmPromise: Promise<any> | null = null;
@@ -56,14 +57,25 @@ export const handleEmbedding = async (
 
     const useOllama = process.env.USE_OLLAMA === 'true';
 
-    let model: EmbeddingModel | undefined;
+    let model: EmbeddingModel;
 
-    if (useOllama) {
+    if (process.env.USE_OLLAMA === 'true') {
       const provider = createOllama({
         baseURL: process.env.LLM_HOST!,
       });
 
       model = provider.embedding(process.env.EMBEDDING_MODEL!);
+    } else {
+      // Cloudflare Workers AI
+      const provider = createOpenAICompatible({
+        name: 'cloudflare',
+        baseURL: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`,
+        apiKey: process.env.CLOUDFLARE_API_TOKEN!,
+      });
+
+      model = provider.embeddingModel(
+        process.env.EMBEDDING_MODEL || '@cf/baai/bge-small-en-v1.5',
+      );
     }
 
     // Clean up text content
@@ -135,7 +147,7 @@ export const handleEmbedding = async (
         if (useOllama) {
           const { embeddings } = await embedMany({
             values: [currentChunkText],
-            model: model as EmbeddingModel,
+            model: model,
           });
 
           allEmbeddings.push(...embeddings);
