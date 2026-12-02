@@ -5,46 +5,11 @@
 import { MDocument } from '@mastra/rag';
 import { EmbeddingModel, embedMany } from 'ai';
 import { createOllama } from 'ollama-ai-provider-v2';
-import { pipeline } from '@huggingface/transformers';
 import { ResponseDTO } from 'src/shared/dtos/response.dto';
 import { RESPONSE_CODE } from 'src/shared/enums/response-code.enum';
 import { EmbeddingProcessResponseDTO } from '../dtos/embedding-process-response.dto';
 import { pgVector } from 'src/database/pgvector';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-
-// Load the model only once per Node.js process.
-let miniLmPromise: Promise<any> | null = null;
-
-const getMiniLmModel = async () => {
-  if (!miniLmPromise) {
-    miniLmPromise = pipeline(
-      'feature-extraction',
-      'Xenova/all-MiniLM-L6-v2',
-    ).catch((error) => {
-      miniLmPromise = null;
-      throw error;
-    });
-  }
-
-  return miniLmPromise;
-};
-
-const generateMiniLmEmbedding = async (text: string): Promise<number[]> => {
-  const extractor = await getMiniLmModel();
-
-  const output = await extractor(text, {
-    pooling: 'mean',
-    normalize: true,
-  });
-
-  const embedding = output.tolist()[0] as number[];
-
-  if (embedding.length !== 384) {
-    throw new Error(`Expected 384 dimensions, received ${embedding.length}`);
-  }
-
-  return embedding;
-};
 
 export const handleEmbedding = async (
   text: string,
@@ -152,9 +117,12 @@ export const handleEmbedding = async (
 
           allEmbeddings.push(...embeddings);
         } else {
-          const embedding = await generateMiniLmEmbedding(currentChunkText);
+          const { embeddings } = await embedMany({
+            values: [currentChunkText],
+            model,
+          });
 
-          allEmbeddings.push(embedding);
+          allEmbeddings.push(...embeddings);
         }
       } catch (embeddingError) {
         console.error(`Error embedding chunk index ${i}:`, currentChunkText);
