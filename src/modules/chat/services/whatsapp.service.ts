@@ -118,8 +118,8 @@ export class WhatsappService {
       let text = (message.text?.body as string) || '';
       text = text.trim().toLowerCase();
 
-      console.log('From:', from);
-      console.log('Message:', text);
+      // console.log('From:', from);
+      // console.log('Message:', text);
 
       // save message
       const userMessageResponse =
